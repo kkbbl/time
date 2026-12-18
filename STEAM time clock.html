@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STEAM 手動齒輪時鐘模擬器（統一模數中文版）</title>
+  <style>
+    * { box-sizing: border-box; font-family: "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; }
+    header { background: #1e293b; color: #fff; padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .layout { max-width: 1200px; margin: 16px auto; padding: 0 14px; display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    .card-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid #f1f5f9; display: flex; justify-content: space-between; }
+    canvas { background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 10px; width: 100%; max-width: 580px; height: auto; display: block; margin: 0 auto; cursor: grab; touch-action: none; }
+    canvas:active { cursor: grabbing; }
+    .tip { background: #eff6ff; color: #1e40af; padding: 8px; border-radius: 8px; font-size: 0.88rem; text-align: center; margin-top: 10px; font-weight: 600; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+    button { border: 1px solid #cbd5e1; background: #fff; padding: 7px 12px; border-radius: 7px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+    button:hover { background: #f1f5f9; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    button.active { background: #eff6ff; border-color: #2563eb; color: #2563eb; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px; text-align: center; }
+    .stat small { color: #64748b; display: block; font-size: 0.75rem; }
+    .stat strong { font-size: 1rem; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .slider-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 12px; margin-bottom: 9px; }
+    .slider-top { display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; }
+    input[type="range"] { width: 100%; accent-color: #2563eb; }
+    .status { padding: 11px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; background: #f0fdf4; border: 1px solid #86efac; }
+    .status.warn { background: #fffbeb; border-color: #fde68a; }
+    .status.rev { background: #fef2f2; border-color: #fecaca; }
+    .legend { margin-top: 10px; font-size: 0.84rem; color: #475569; background: #f8fafc; padding: 9px 12px; border-radius: 8px; border: 1px solid #e2e8f0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🕰️ STEAM 手動齒輪時鐘模擬器（統一模數中文版）</h1>
+  <button onclick="resetStandard()">重設為完美中心距 12:1 (10:30 + 8:32)</button>
+</header>
+
+<div class="layout">
+  <div class="card">
+    <div class="card-title">
+      <span>手動拖動藍色分針觀察區</span>
+      <span id="timeLabel" style="color:#d97706;">模擬時刻：12:00</span>
+    </div>
+    <canvas id="clockCanvas" width="580" height="460"></canvas>
+    <div class="tip">👆 按住<strong>藍色分針末端的圓形把手</strong>，慢慢順時針或逆時針旋轉！</div>
+    <div class="btns">
+      <button onclick="nudge(-5)">↺ -5分</button>
+      <button onclick="nudge(-1)">↺ -1分</button>
+      <button class="primary" onclick="nudge(1)">↻ +1分 (6°)</button>
+      <button class="primary" onclick="nudge(5)">↻ +5分 (30°)</button>
+      <button class="primary" onclick="nudge(60)">↻ +1圈 (60分)</button>
+      <button onclick="zeroAll()">歸零</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><small>分針角度</small><strong id="sMinDeg">0°</strong></div>
+      <div class="stat"><small>時針角度</small><strong id="sHourDeg" style="color:#d97706;">0.0°</strong></div>
+      <div class="stat"><small>分針輪推進</small><strong id="sMinTeeth">0.0 齒</strong></div>
+      <div class="stat"><small>時針輪推進</small><strong id="sHourTeeth" style="color:#d97706;">0.0 齒</strong></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>調整齒輪數量與齒口數</span></div>
+    <div class="tabs">
+      <button id="tabS" onclick="setMode('single')">2 個齒輪（單級傳動）</button>
+      <button id="tabD" class="active" onclick="setMode('double')">4 個齒輪（兩級減速）</button>
+    </div>
+
+    <div id="boxS" style="display:none;">
+      <div class="slider-box">
+        <div class="slider-top"><span>1. 分針齒輪（主動輪 Z1）</span><span style="color:#2563eb;"><span id="v_s1">10</span> 齒</span></div>
+        <input type="range" id="r_s1" min="6" max="30" value="10" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>2. 時針齒輪（從動輪 Z2）</span><span style="color:#d97706;"><span id="v_s2">30</span> 齒</span></div>
+        <input type="range" id="r_s2" min="12" max="60" value="30" oninput="update()" />
+      </div>
+    </div>
+
+    <div id="boxD">
+      <div class="slider-box">
+        <div class="slider-top"><span>1. 分針齒輪（前層主軸 Z1，藍色）</span><span style="color:#2563eb;"><span id="v_d1">10</span> 齒</span></div>
+        <input type="range" id="r_d1" min="6" max="24" value="10" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>2. 過渡大齒輪（前層副軸 Z2，灰色）</span><span><span id="v_d2">30</span> 齒</span></div>
+        <input type="range" id="r_d2" min="12" max="50" value="30" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>3. 過渡小齒輪（後層副軸 Z3，綠色）</span><span style="color:#059669;"><span id="v_d3">8</span> 齒</span></div>
+        <input type="range" id="r_d3" min="6" max="24" value="8" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>4. 時針齒輪（後層主軸 Z4，橘色）</span><span style="color:#d97706;"><span id="v_d4">32</span> 齒</span></div>
+        <input type="range" id="r_d4" min="12" max="50" value="32" oninput="update()" />
+      </div>
+    </div>
+
+    <div id="statusBox" class="status">
+      <div id="formulaText" style="font-weight:700;font-size:1.05rem;margin-bottom:4px;">減速比：10/30 × 8/32 = 1 : 12.00</div>
+      <div id="descText">✅ 精準 12:1 且中心距完美對齊：Z3 綠色齒輪在後層外圍邊緣逐齒推動 Z4 橘色時針輪。</div>
+    </div>
+
+    <div class="legend">
+      <strong>⚙️ 統一齒牙模數說明：</strong><br/>
+      所有齒輪皆採用<strong>相同齒牙大小（模數）</strong>繪製，並以虛線顯示咬合節圓。當 <strong>Z1 + Z2 = Z3 + Z4</strong> 時，前後兩層齒輪會在同一個副軸中心距下完美外圍咬合！
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("clockCanvas");
+const ctx = canvas.getContext("2d");
+let mode = "double";
+let minuteAngle = 0;
+let dragging = false;
+let lastAng = 0;
+const cfg = { s1: 10, s2: 30, d1: 10, d2: 30, d3: 8, d4: 32 };
+const UNIFORM_MOD = 4.4;
+
+function setMode(m) {
+  mode = m;
+  document.getElementById("boxS").style.display = m === "single" ? "block" : "none";
+  document.getElementById("boxD").style.display = m === "double" ? "block" : "none";
+  document.getElementById("tabS").classList.toggle("active", m === "single");
+  document.getElementById("tabD").classList.toggle("active", m === "double");
+  update();
+}
+
+function resetStandard() {
+  setMode("double");
+  document.getElementById("r_d1").value = 10;
+  document.getElementById("r_d2").value = 30;
+  document.getElementById("r_d3").value = 8;
+  document.getElementById("r_d4").value = 32;
+  update();
+}
+
+function getRatio() {
+  return mode === "single" ? -(cfg.s1 / cfg.s2) : (cfg.d1 / cfg.d2) * (cfg.d3 / cfg.d4);
+}
+
+function update() {
+  cfg.s1 = +document.getElementById("r_s1").value;
+  cfg.s2 = +document.getElementById("r_s2").value;
+  cfg.d1 = +document.getElementById("r_d1").value;
+  cfg.d2 = +document.getElementById("r_d2").value;
+  cfg.d3 = +document.getElementById("r_d3").value;
+  cfg.d4 = +document.getElementById("r_d4").value;
+
+  document.getElementById("v_s1").textContent = cfg.s1;
+  document.getElementById("v_s2").textContent = cfg.s2;
+  document.getElementById("v_d1").textContent = cfg.d1;
+  document.getElementById("v_d2").textContent = cfg.d2;
+  document.getElementById("v_d3").textContent = cfg.d3;
+  document.getElementById("v_d4").textContent = cfg.d4;
+
+  const ratio = getRatio();
+  const inv = 1 / Math.abs(ratio);
+  const box = document.getElementById("statusBox");
+  const fText = document.getElementById("formulaText");
+  const dText = document.getElementById("descText");
+
+  if (mode === "single") {
+    fText.textContent = `減速比：-${cfg.s1} / ${cfg.s2} = -1 : ${inv.toFixed(2)}`;
+    box.className = "status rev";
+    dText.textContent = `⚠️ 反向旋轉：分針順時針轉 1 圈，時針逆時針轉 ${(Math.abs(ratio)*360).toFixed(1)}°。`;
+  } else {
+    const sum1 = cfg.d1 + cfg.d2;
+    const sum2 = cfg.d3 + cfg.d4;
+    const diff = sum1 - sum2;
+    fText.textContent = `減速比：(${cfg.d1}/${cfg.d2}) × (${cfg.d3}/${cfg.d4}) = 1 : ${inv.toFixed(2)}`;
+    if (Math.abs(inv - 12) < 0.05 && diff === 0) {
+      box.className = "status";
+      dText.textContent = `✅ 精準 12:1 且中心距完美對齊 (${sum1} = ${sum2})！`;
+    } else if (diff !== 0) {
+      box.className = "status warn";
+      dText.textContent = `🔧 中心距提示：前層總齒數 (${sum1}) 與後層總齒數 (${sum2}) 相差 ${Math.abs(diff)} 齒，統一模數下會出現分離或重疊。`;
+    } else {
+      box.className = "status warn";
+      dText.textContent = `🔧 中心距已對齊 (${sum1} = ${sum2})，目前減速比為 1 : ${inv.toFixed(2)}（目標 1 : 12.00）。`;
+    }
+  }
+  draw();
+}
+
+function nudge(mins) { minuteAngle += (mins / 60) * Math.PI * 2; draw(); }
+function zeroAll() { minuteAngle = 0; draw(); }
+
+function drawGear(cx, cy, teeth, mod, ang, fill, stroke) {
+  const pr = (teeth * mod) / 2;
+  const or = pr + mod * 0.8;
+  const rr = Math.max(6, pr - mod * 0.9);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.beginPath();
+  const step = (Math.PI * 2) / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step, a1 = a0 + step * 0.22, a2 = a0 + step * 0.32, a3 = a0 + step * 0.68, a4 = a0 + step * 0.78;
+    if (i === 0) ctx.moveTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+    else ctx.lineTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+    ctx.lineTo(Math.cos(a1) * rr, Math.sin(a1) * rr);
+    ctx.lineTo(Math.cos(a2) * or, Math.sin(a2) * or);
+    ctx.lineTo(Math.cos(a3) * or, Math.sin(a3) * or);
+    ctx.lineTo(Math.cos(a4) * rr, Math.sin(a4) * rr);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  // Pitch circle dashed line
+  ctx.beginPath();
+  ctx.arc(0, 0, pr, 0, Math.PI * 2);
+  ctx.setLineDash([3, 3]);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Tooth #1 Red Dot
+  ctx.beginPath();
+  ctx.arc(pr * 0.72, 0, 3.8, 0, Math.PI * 2);
+  ctx.fillStyle = "#ef4444";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.min(rr * 0.4, 11), 0, Math.PI * 2);
+  ctx.fillStyle = "#fff";
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDial(cx, cy, r) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.fill();
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  for (let m = 0; m < 60; m++) {
+    const a = (m * Math.PI) / 30 - Math.PI / 2;
+    const inn = m % 5 === 0 ? r - 11 : r - 5;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * inn, Math.sin(a) * inn);
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    ctx.strokeStyle = m % 5 === 0 ? "#334155" : "#cbd5e1";
+    ctx.lineWidth = m % 5 === 0 ? 2.2 : 1;
+    ctx.stroke();
+  }
+  for (let h = 1; h <= 12; h++) {
+    const a = (h * Math.PI) / 6 - Math.PI / 2;
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 14px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(h.toString(), Math.cos(a) * (r - 24), Math.sin(a) * (r - 24));
+  }
+  ctx.restore();
+}
+
+function drawHand(cx, cy, ang, len, w, col, handle) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang - Math.PI / 2);
+  ctx.beginPath();
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(len, 0);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = w;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  if (handle) {
+    ctx.beginPath();
+    ctx.arc(len, 0, 11, 0, Math.PI * 2);
+    ctx.fillStyle = dragging ? "#1d4ed8" : "#3b82f6";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const ratio = getRatio();
+  const hourAngle = minuteAngle * ratio;
+
+  const minDeg = (minuteAngle * 180) / Math.PI;
+  const hourDeg = (hourAngle * 180) / Math.PI;
+  const zM = mode === "single" ? cfg.s1 : cfg.d1;
+  const zH = mode === "single" ? cfg.s2 : cfg.d4;
+
+  document.getElementById("sMinDeg").textContent = `${minDeg.toFixed(1)}°`;
+  document.getElementById("sHourDeg").textContent = `${hourDeg.toFixed(1)}°`;
+  document.getElementById("sMinTeeth").textContent = `${((minuteAngle / (Math.PI * 2)) * zM).toFixed(1)} 齒`;
+  document.getElementById("sHourTeeth").textContent = `${((hourAngle / (Math.PI * 2)) * zH).toFixed(1)} 齒`;
+
+  let normH = ((hourDeg % 360) + 360) % 360;
+  let totM = Math.round((normH / 360) * 720);
+  let hh = Math.floor(totM / 60) || 12;
+  let mm = (totM % 60).toString().padStart(2, "0");
+  document.getElementById("timeLabel").textContent = `模擬時刻：${hh}:${mm}`;
+
+  ctx.fillStyle = "#475569";
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("🔴 紅點：第 1 齒標記 ｜ 虛線：咬合節圓（統一模數）", 12, 20);
+
+  if (mode === "single") {
+    const r1 = (cfg.s1 * UNIFORM_MOD) / 2, r2 = (cfg.s2 * UNIFORM_MOD) / 2;
+    const cx1 = 175, cy1 = 240, cx2 = cx1 + r1 + r2, cy2 = cy1;
+    drawDial(cx2, cy2, 165);
+    drawGear(cx1, cy1, cfg.s1, UNIFORM_MOD, minuteAngle, "rgba(37,99,235,0.25)", "#2563eb");
+    drawGear(cx2, cy2, cfg.s2, UNIFORM_MOD, hourAngle, "rgba(217,119,6,0.25)", "#d97706");
+    drawHand(cx2, cy2, hourAngle, 110, 7, "#d97706", false);
+    drawHand(cx1, cy1, minuteAngle, 115, 5, "#2563eb", true);
+  } else {
+    const mx = 225, my = 240;
+    const r1 = (cfg.d1 * UNIFORM_MOD) / 2, r2 = (cfg.d2 * UNIFORM_MOD) / 2;
+    const sx = mx + r1 + r2, sy = my;
+    const interAng = -minuteAngle * (cfg.d1 / cfg.d2);
+
+    drawDial(mx, my, 185);
+    // Back layer (Z4 orange & Z3 green) using exact same UNIFORM_MOD
+    drawGear(mx, my, cfg.d4, UNIFORM_MOD, hourAngle, "rgba(217,119,6,0.22)", "#d97706");
+    drawGear(sx, sy, cfg.d3, UNIFORM_MOD, interAng, "rgba(5,150,105,0.32)", "#059669");
+    // Front layer (Z1 blue & Z2 grey) using exact same UNIFORM_MOD
+    drawGear(mx, my, cfg.d1, UNIFORM_MOD, minuteAngle, "rgba(37,99,235,0.28)", "#2563eb");
+    drawGear(sx, sy, cfg.d2, UNIFORM_MOD, interAng, "rgba(100,116,139,0.20)", "#475569");
+
+    drawHand(mx, my, hourAngle, 110, 8, "#d97706", false);
+    drawHand(mx, my, minuteAngle, 160, 5, "#2563eb", true);
+
+    ctx.beginPath();
+    ctx.arc(mx, my, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#0f172a";
+    ctx.fill();
+  }
+}
+
+function getAng(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const x = (clientX - rect.left) * (canvas.width / rect.width);
+  const y = (clientY - rect.top) * (canvas.height / rect.height);
+  const cx = mode === "single" ? 175 : 225;
+  return Math.atan2(y - 240, x - cx);
+}
+
+canvas.addEventListener("pointerdown", e => { dragging = true; lastAng = getAng(e); draw(); });
+window.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const cur = getAng(e);
+  let diff = cur - lastAng;
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  minuteAngle += diff;
+  lastAng = cur;
+  draw();
+});
+window.addEventListener("pointerup", () => { if (dragging) { dragging = false; draw(); } });
+
+update();
+</script>
+</body>
+</html>
