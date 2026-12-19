@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STEAM 齒輪時鐘模擬器（三模式合一教學版）</title>
+  <style>
+    * { box-sizing: border-box; font-family: "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; }
+    header { background: #1e293b; color: #fff; padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header p { margin: 2px 0 0; font-size: 0.85rem; color: #cbd5e1; }
+    .layout { max-width: 1240px; margin: 16px auto; padding: 0 14px; display: grid; grid-template-columns: 1.38fr 1fr; gap: 16px; }
+    @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 14px; padding: 16px; border: 1px solid #e2e8f0; box-shadow: 0 3px 12px rgba(0,0,0,0.06); }
+    .card-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; }
+    canvas { background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 12px; width: 100%; max-width: 620px; height: auto; display: block; margin: 0 auto; cursor: grab; touch-action: none; }
+    canvas:active { cursor: grabbing; }
+    .tip { background: #eff6ff; color: #1e40af; padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; text-align: center; margin-top: 10px; font-weight: 600; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+    button { border: 1px solid #cbd5e1; background: #fff; padding: 8px 12px; border-radius: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: 0.15s; }
+    button:hover { background: #f1f5f9; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    button.primary:hover { background: #1d4ed8; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px; text-align: center; }
+    .stat small { color: #64748b; display: block; font-size: 0.75rem; }
+    .stat strong { font-size: 1rem; }
+
+    /* Three-mode selector tabs */
+    .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .mode-btn { padding: 10px 6px; border: 2px solid #cbd5e1; border-radius: 10px; background: #f8fafc; color: #334155; text-align: center; line-height: 1.3; }
+    .mode-btn span { display: block; font-size: 0.75rem; font-weight: 400; color: #64748b; margin-top: 2px; }
+    .mode-btn.active { background: #eff6ff; border-color: #2563eb; color: #1e40af; box-shadow: 0 2px 6px rgba(37,99,235,0.15); }
+    .mode-btn.active span { color: #2563eb; }
+
+    .slider-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 12px; margin-bottom: 9px; }
+    .slider-top { display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; }
+    input[type="range"] { width: 100%; accent-color: #2563eb; cursor: pointer; }
+    .status { padding: 11px 12px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; background: #f0fdf4; border: 1px solid #86efac; line-height: 1.5; }
+    .status.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .status.rev { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .legend { margin-top: 10px; font-size: 0.84rem; color: #475569; background: #f8fafc; padding: 10px 12px; border-radius: 8px; border: 1px solid #e2e8f0; line-height: 1.55; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🕰️ STEAM 齒輪時鐘模擬器（三模式合一教學版）</h1>
+    <p>支援「2 齒輪單級」、「3 齒輪平面惰輪」與「4 齒輪兩級同軸減速」互動探究</p>
+  </div>
+  <button onclick="resetCurrentPreset()" style="background:#fff;color:#0f172a;">重設本模式建議齒數</button>
+</header>
+
+<div class="layout">
+  <!-- 左側畫布 -->
+  <div class="card">
+    <div class="card-title">
+      <span>手動拖動藍色分針觀察區</span>
+      <span id="timeLabel" style="color:#d97706;">模擬時刻：12:00</span>
+    </div>
+    <canvas id="clockCanvas" width="620" height="460"></canvas>
+    <div class="tip">👆 按住<strong>藍色分針末端的圓形把手</strong>，慢慢順時針或逆時針旋轉！</div>
+    <div class="btns">
+      <button onclick="nudge(-5)">↺ -5分</button>
+      <button onclick="nudge(-1)">↺ -1分</button>
+      <button class="primary" onclick="nudge(1)">↻ +1分 (6°)</button>
+      <button class="primary" onclick="nudge(5)">↻ +5分 (30°)</button>
+      <button class="primary" onclick="nudge(60)">↻ +1圈 (60分)</button>
+      <button onclick="zeroAll()">歸零 (12:00)</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><small>分針角度</small><strong id="sMinDeg">0°</strong></div>
+      <div class="stat"><small>時針角度</small><strong id="sHourDeg" style="color:#d97706;">0.0°</strong></div>
+      <div class="stat"><small>分針輪推進</small><strong id="sMinTeeth">0.0 齒</strong></div>
+      <div class="stat"><small>時針輪推進</small><strong id="sHourTeeth" style="color:#d97706;">0.0 齒</strong></div>
+    </div>
+  </div>
+
+  <!-- 右側控制區 -->
+  <div class="card">
+    <div class="card-title"><span>選擇齒輪傳動結構模式</span></div>
+
+    <div class="mode-tabs">
+      <button id="tab2" class="mode-btn" onclick="setMode('two')">
+        ⚙️ 2 個齒輪
+        <span>單級直接咬合</span>
+      </button>
+      <button id="tab3" class="mode-btn" onclick="setMode('three')">
+        ⚙️ 3 個齒輪
+        <span>平面惰輪同向</span>
+      </button>
+      <button id="tab4" class="mode-btn active" onclick="setMode('four')">
+        ⚙️ 4 個齒輪
+        <span>兩級同軸減速</span>
+      </button>
+    </div>
+
+    <!-- 模式一：2 個齒輪 -->
+    <div id="panel2" style="display:none;">
+      <div class="slider-box">
+        <div class="slider-top"><span>1. 分針齒輪（主動輪 Z1，藍色）</span><span style="color:#2563eb;"><span id="v_2_1">10</span> 齒</span></div>
+        <input type="range" id="r_2_1" min="6" max="30" value="10" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>2. 時針齒輪（從動輪 Z2，橘色）</span><span style="color:#d97706;"><span id="v_2_2">30</span> 齒</span></div>
+        <input type="range" id="r_2_2" min="12" max="60" value="30" oninput="update()" />
+      </div>
+    </div>
+
+    <!-- 模式二：3 個齒輪（三輪平面轉動結構） -->
+    <div id="panel3" style="display:none;">
+      <div class="slider-box">
+        <div class="slider-top"><span>1. 分針齒輪（主動輪 Z1，藍色）</span><span style="color:#2563eb;"><span id="v_3_1">10</span> 齒</span></div>
+        <input type="range" id="r_3_1" min="6" max="24" value="10" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>2. 中間惰輪（轉向輪 Z2，綠色）</span><span style="color:#059669;"><span id="v_3_2">16</span> 齒</span></div>
+        <input type="range" id="r_3_2" min="8" max="30" value="16" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>3. 時針齒輪（從動輪 Z3，橘色）</span><span style="color:#d97706;"><span id="v_3_3">30</span> 齒</span></div>
+        <input type="range" id="r_3_3" min="12" max="60" value="30" oninput="update()" />
+      </div>
+    </div>
+
+    <!-- 模式三：4 個齒輪（兩級同軸減速） -->
+    <div id="panel4">
+      <div class="slider-box">
+        <div class="slider-top"><span>1. 分針齒輪（前層主軸 Z1，藍色）</span><span style="color:#2563eb;"><span id="v_4_1">10</span> 齒</span></div>
+        <input type="range" id="r_4_1" min="6" max="24" value="10" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>2. 過渡大齒輪（前層副軸 Z2，灰色）</span><span><span id="v_4_2">30</span> 齒</span></div>
+        <input type="range" id="r_4_2" min="12" max="50" value="30" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>3. 過渡小齒輪（後層副軸 Z3，綠色）</span><span style="color:#059669;"><span id="v_4_3">8</span> 齒</span></div>
+        <input type="range" id="r_4_3" min="6" max="24" value="8" oninput="update()" />
+      </div>
+      <div class="slider-box">
+        <div class="slider-top"><span>4. 時針齒輪（後層主軸 Z4，橘色）</span><span style="color:#d97706;"><span id="v_4_4">32</span> 齒</span></div>
+        <input type="range" id="r_4_4" min="12" max="50" value="32" oninput="update()" />
+      </div>
+    </div>
+
+    <div id="statusBox" class="status">
+      <div id="formulaText" style="font-weight:700;font-size:1.05rem;margin-bottom:4px;">速度比：(10 ÷ 30) × (8 ÷ 32) = 1 / 12</div>
+      <div id="descText">✅ 精準 1 : 12 同向減速，且前後層中心距完美對齊！</div>
+    </div>
+
+    <div class="legend" id="modeTipBox">
+      <strong>💡 4 個齒輪（兩級同軸減速）重點：</strong><br/>
+      利用同心軸讓分針與時針疊在正中央，並透過兩級減速（1/3 × 1/4 = 1/12）達到小體積、同方向、12 倍減速效果。
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("clockCanvas");
+const ctx = canvas.getContext("2d");
+
+let mode = "four"; // 'two' | 'three' | 'four'
+let minuteAngle = 0;
+let dragging = false;
+let lastAng = 0;
+
+const cfg = {
+  z2_1: 10, z2_2: 30,
+  z3_1: 10, z3_2: 16, z3_3: 30,
+  z4_1: 10, z4_2: 30, z4_3: 8, z4_4: 32
+};
+
+function setMode(newMode) {
+  mode = newMode;
+  document.getElementById("panel2").style.display = mode === "two" ? "block" : "none";
+  document.getElementById("panel3").style.display = mode === "three" ? "block" : "none";
+  document.getElementById("panel4").style.display = mode === "four" ? "block" : "none";
+
+  document.getElementById("tab2").classList.toggle("active", mode === "two");
+  document.getElementById("tab3").classList.toggle("active", mode === "three");
+  document.getElementById("tab4").classList.toggle("active", mode === "four");
+  update();
+}
+
+function resetCurrentPreset() {
+  if (mode === "two") {
+    document.getElementById("r_2_1").value = 10;
+    document.getElementById("r_2_2").value = 30;
+  } else if (mode === "three") {
+    document.getElementById("r_3_1").value = 10;
+    document.getElementById("r_3_2").value = 16;
+    document.getElementById("r_3_3").value = 30;
+  } else {
+    document.getElementById("r_4_1").value = 10;
+    document.getElementById("r_4_2").value = 30;
+    document.getElementById("r_4_3").value = 8;
+    document.getElementById("r_4_4").value = 32;
+  }
+  update();
+}
+
+function getRatio() {
+  if (mode === "two") {
+    return -(cfg.z2_1 / cfg.z2_2);
+  } else if (mode === "three") {
+    // Three gears in planar series: Z1 -> Z2 (idler) -> Z3. Direction becomes positive (same), ratio = Z1 / Z3!
+    return +(cfg.z3_1 / cfg.z3_3);
+  } else {
+    return (cfg.z4_1 / cfg.z4_2) * (cfg.z4_3 / cfg.z4_4);
+  }
+}
+
+function update() {
+  cfg.z2_1 = +document.getElementById("r_2_1").value;
+  cfg.z2_2 = +document.getElementById("r_2_2").value;
+
+  cfg.z3_1 = +document.getElementById("r_3_1").value;
+  cfg.z3_2 = +document.getElementById("r_3_2").value;
+  cfg.z3_3 = +document.getElementById("r_3_3").value;
+
+  cfg.z4_1 = +document.getElementById("r_4_1").value;
+  cfg.z4_2 = +document.getElementById("r_4_2").value;
+  cfg.z4_3 = +document.getElementById("r_4_3").value;
+  cfg.z4_4 = +document.getElementById("r_4_4").value;
+
+  document.getElementById("v_2_1").textContent = cfg.z2_1;
+  document.getElementById("v_2_2").textContent = cfg.z2_2;
+  document.getElementById("v_3_1").textContent = cfg.z3_1;
+  document.getElementById("v_3_2").textContent = cfg.z3_2;
+  document.getElementById("v_3_3").textContent = cfg.z3_3;
+  document.getElementById("v_4_1").textContent = cfg.z4_1;
+  document.getElementById("v_4_2").textContent = cfg.z4_2;
+  document.getElementById("v_4_3").textContent = cfg.z4_3;
+  document.getElementById("v_4_4").textContent = cfg.z4_4;
+
+  const ratio = getRatio();
+  const inv = 1 / Math.abs(ratio);
+  const box = document.getElementById("statusBox");
+  const fText = document.getElementById("formulaText");
+  const dText = document.getElementById("descText");
+  const tipBox = document.getElementById("modeTipBox");
+
+  if (mode === "two") {
+    fText.textContent = `速度比：-${cfg.z2_1} ÷ ${cfg.z2_2} = -1 / ${inv.toFixed(2)}`;
+    box.className = "status rev";
+    dText.textContent = `⚠️ 方向相反：分針順時針轉 1 圈，時針逆時針倒退 ${(Math.abs(ratio)*360).toFixed(1)}°。`;
+    tipBox.innerHTML = `<strong>💡 2 個齒輪（單級咬合）重點：</strong><br/>兩個齒輪直接咬合時，轉動方向必定「一正一反」，導致時針倒著走！`;
+  } else if (mode === "three") {
+    fText.textContent = `速度比：(${cfg.z3_1} ÷ ${cfg.z3_2}) × (${cfg.z3_2} ÷ ${cfg.z3_3}) = ${cfg.z3_1} ÷ ${cfg.z3_3} = 1 / ${inv.toFixed(2)}`;
+    if (Math.abs(inv - 12) < 0.05) {
+      box.className = "status";
+      dText.textContent = `✅ 方向變回順時針同向！且達成 1 : 12 減速比。`;
+    } else {
+      box.className = "status warn";
+      dText.textContent = `🔄 方向已變回順時針同向！但無論中間綠色惰輪（${cfg.z3_2}齒）調多少齒，速度比只取決於 Z1 與 Z3（目前 1 : ${inv.toFixed(2)}）。`;
+    }
+    tipBox.innerHTML = `<strong>💡 3 個齒輪（平面惰輪結構）重點：</strong><br/>在平面並排加入中間綠色「惰輪（Idler Gear）」可把方向轉回<strong>順時針</strong>，但<strong>不會增加減速倍數</strong>（試著改變綠色齒輪齒數看看！），而且分針與時針無法疊在同一個圓心。`;
+  } else {
+    const sum1 = cfg.z4_1 + cfg.z4_2;
+    const sum2 = cfg.z4_3 + cfg.z4_4;
+    const diff = sum1 - sum2;
+    fText.textContent = `速度比：(${cfg.z4_1} ÷ ${cfg.z4_2}) × (${cfg.z4_3} ÷ ${cfg.z4_4}) = 1 / ${inv.toFixed(2)}`;
+    if (Math.abs(inv - 12) < 0.05 && diff === 0) {
+      box.className = "status";
+      dText.textContent = `✅ 精準 1 : 12 同向減速，且前後層中心距完美對齊 (${sum1} = ${sum2})！`;
+    } else if (diff !== 0) {
+      box.className = "status warn";
+      dText.textContent = `🔧 中心距提示：前層總齒數 (${sum1}) 與後層總齒數 (${sum2}) 相差 ${Math.abs(diff)} 齒。`;
+    } else {
+      box.className = "status warn";
+      dText.textContent = `🔧 中心距已對齊 (${sum1} = ${sum2})，目前速度比為 1 : ${inv.toFixed(2)}（目標 1 : 12）。`;
+    }
+    tipBox.innerHTML = `<strong>💡 4 個齒輪（兩級同軸減速）重點：</strong><br/>利用前後兩層同心軸設計，既能讓分針與時針疊在正中央同向旋轉，又能用小齒輪達成 1 : 12 精準減速！`;
+  }
+
+  draw();
+}
+
+function nudge(mins) { minuteAngle += (mins / 60) * Math.PI * 2; draw(); }
+function zeroAll() { minuteAngle = 0; draw(); }
+
+function drawGear(cx, cy, teeth, mod, ang, fill, stroke) {
+  const pr = (teeth * mod) / 2;
+  const or = pr + mod * 0.8;
+  const rr = Math.max(5, pr - mod * 0.9);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.beginPath();
+  const step = (Math.PI * 2) / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step, a1 = a0 + step * 0.22, a2 = a0 + step * 0.32, a3 = a0 + step * 0.68, a4 = a0 + step * 0.78;
+    if (i === 0) ctx.moveTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+    else ctx.lineTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+    ctx.lineTo(Math.cos(a1) * rr, Math.sin(a1) * rr);
+    ctx.lineTo(Math.cos(a2) * or, Math.sin(a2) * or);
+    ctx.lineTo(Math.cos(a3) * or, Math.sin(a3) * or);
+    ctx.lineTo(Math.cos(a4) * rr, Math.sin(a4) * rr);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  // Pitch circle dashed guide
+  ctx.beginPath();
+  ctx.arc(0, 0, pr, 0, Math.PI * 2);
+  ctx.setLineDash([3, 3]);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Tooth #1 Red Dot
+  ctx.beginPath();
+  ctx.arc(pr * 0.72, 0, 3.8, 0, Math.PI * 2);
+  ctx.fillStyle = "#ef4444";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.min(rr * 0.4, 10), 0, Math.PI * 2);
+  ctx.fillStyle = "#fff";
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDial(cx, cy, r) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.fill();
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  for (let m = 0; m < 60; m++) {
+    const a = (m * Math.PI) / 30 - Math.PI / 2;
+    const inn = m % 5 === 0 ? r - 10 : r - 5;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * inn, Math.sin(a) * inn);
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    ctx.strokeStyle = m % 5 === 0 ? "#334155" : "#cbd5e1";
+    ctx.lineWidth = m % 5 === 0 ? 2 : 1;
+    ctx.stroke();
+  }
+  for (let h = 1; h <= 12; h++) {
+    const a = (h * Math.PI) / 6 - Math.PI / 2;
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(h.toString(), Math.cos(a) * (r - 22), Math.sin(a) * (r - 22));
+  }
+  ctx.restore();
+}
+
+function drawHand(cx, cy, ang, len, w, col, handle) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang - Math.PI / 2);
+  ctx.beginPath();
+  ctx.moveTo(-10, 0);
+  ctx.lineTo(len, 0);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = w;
+  ctx.lineCap = "round";
+  ctx.stroke();
+
+  // Arrow tip
+  ctx.beginPath();
+  ctx.moveTo(len + 8, 0);
+  ctx.lineTo(len - 6, -w * 1.1);
+  ctx.lineTo(len - 6, w * 1.1);
+  ctx.closePath();
+  ctx.fillStyle = col;
+  ctx.fill();
+
+  if (handle) {
+    ctx.beginPath();
+    ctx.arc(len, 0, 12, 0, Math.PI * 2);
+    ctx.fillStyle = dragging ? "rgba(29,78,216,0.35)" : "rgba(59,130,246,0.25)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#2563eb";
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function getMinutePivotX() {
+  if (mode === "two") return 185;
+  if (mode === "three") return 115;
+  return 235;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const ratio = getRatio();
+  const hourAngle = minuteAngle * ratio;
+
+  const minDeg = (minuteAngle * 180) / Math.PI;
+  const hourDeg = (hourAngle * 180) / Math.PI;
+  const zM = mode === "two" ? cfg.z2_1 : (mode === "three" ? cfg.z3_1 : cfg.z4_1);
+  const zH = mode === "two" ? cfg.z2_2 : (mode === "three" ? cfg.z3_3 : cfg.z4_4);
+
+  document.getElementById("sMinDeg").textContent = `${minDeg.toFixed(1)}°`;
+  document.getElementById("sHourDeg").textContent = `${hourDeg.toFixed(1)}°`;
+  document.getElementById("sMinTeeth").textContent = `${((minuteAngle / (Math.PI * 2)) * zM).toFixed(1)} 齒`;
+  document.getElementById("sHourTeeth").textContent = `${((hourAngle / (Math.PI * 2)) * zH).toFixed(1)} 齒`;
+
+  let normH = ((hourDeg % 360) + 360) % 360;
+  let totM = Math.round((normH / 360) * 720);
+  let hh = Math.floor(totM / 60) || 12;
+  let mm = (totM % 60).toString().padStart(2, "0");
+  document.getElementById("timeLabel").textContent = `模擬時刻：${hh}:${mm}`;
+
+  ctx.fillStyle = "#475569";
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("🔴 紅點：第 1 齒標記 ｜ 虛線：咬合節圓（統一模數）", 12, 20);
+
+  if (mode === "two") {
+    const mod = 4.2;
+    const r1 = (cfg.z2_1 * mod) / 2, r2 = (cfg.z2_2 * mod) / 2;
+    const cx1 = getMinutePivotX(), cy1 = 240;
+    const cx2 = cx1 + r1 + r2, cy2 = cy1;
+
+    drawDial(cx2, cy2, 160);
+    drawGear(cx1, cy1, cfg.z2_1, mod, minuteAngle, "rgba(37,99,235,0.28)", "#2563eb");
+    drawGear(cx2, cy2, cfg.z2_2, mod, hourAngle, "rgba(217,119,6,0.28)", "#d97706");
+
+    drawHand(cx2, cy2, hourAngle, 105, 7, "#d97706", false);
+    drawHand(cx1, cy1, minuteAngle, 115, 5, "#2563eb", true);
+
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`Z1 分針輪 (${cfg.z2_1}齒)`, cx1, cy1 + r1 + 26);
+    ctx.fillText(`Z2 時針輪 (${cfg.z2_2}齒)`, cx2, cy2 + 180);
+
+  } else if (mode === "three") {
+    // Planar 3-gear train: Z1 (left) -> Z2 idler (middle) -> Z3 (right)
+    const mod = 3.8;
+    const r1 = (cfg.z3_1 * mod) / 2;
+    const r2 = (cfg.z3_2 * mod) / 2;
+    const r3 = (cfg.z3_3 * mod) / 2;
+
+    const cx1 = getMinutePivotX(), cy1 = 240;
+    const cx2 = cx1 + r1 + r2, cy2 = cy1;
+    const cx3 = cx2 + r2 + r3, cy3 = cy1;
+
+    const idlerAngle = -minuteAngle * (cfg.z3_1 / cfg.z3_2);
+
+    drawDial(cx3, cy3, 145);
+    drawGear(cx1, cy1, cfg.z3_1, mod, minuteAngle, "rgba(37,99,235,0.28)", "#2563eb");
+    drawGear(cx2, cy2, cfg.z3_2, mod, idlerAngle, "rgba(5,150,105,0.28)", "#059669");
+    drawGear(cx3, cy3, cfg.z3_3, mod, hourAngle, "rgba(217,119,6,0.28)", "#d97706");
+
+    drawHand(cx3, cy3, hourAngle, 95, 7, "#d97706", false);
+    drawHand(cx1, cy1, minuteAngle, 95, 5, "#2563eb", true);
+
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`Z1 分針輪 (${cfg.z3_1}齒)`, cx1, cy1 + r1 + 26);
+    ctx.fillText(`Z2 惰輪 (${cfg.z3_2}齒)`, cx2, cy2 + r2 + 26);
+    ctx.fillText(`Z3 時針輪 (${cfg.z3_3}齒)`, cx3, cy3 + 165);
+
+  } else {
+    // 4-gear coaxial two-stage train
+    const mod = 4.4;
+    const mx = getMinutePivotX(), my = 240;
+    const r1 = (cfg.z4_1 * mod) / 2, r2 = (cfg.z4_2 * mod) / 2;
+    const sx = mx + r1 + r2, sy = my;
+    const interAng = -minuteAngle * (cfg.z4_1 / cfg.z4_2);
+
+    drawDial(mx, my, 185);
+    // Back layer (Z4 orange & Z3 green)
+    drawGear(mx, my, cfg.z4_4, mod, hourAngle, "rgba(217,119,6,0.22)", "#d97706");
+    drawGear(sx, sy, cfg.z4_3, mod, interAng, "rgba(5,150,105,0.32)", "#059669");
+    // Front layer (Z1 blue & Z2 grey)
+    drawGear(mx, my, cfg.z4_1, mod, minuteAngle, "rgba(37,99,235,0.28)", "#2563eb");
+    drawGear(sx, sy, cfg.z4_2, mod, interAng, "rgba(100,116,139,0.20)", "#475569");
+
+    drawHand(mx, my, hourAngle, 110, 8, "#d97706", false);
+    drawHand(mx, my, minuteAngle, 160, 5, "#2563eb", true);
+
+    ctx.beginPath();
+    ctx.arc(mx, my, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#0f172a";
+    ctx.fill();
+
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`主軸同心：Z1(${cfg.z4_1}齒) + Z4(${cfg.z4_4}齒)`, mx, my + 205);
+    ctx.fillText(`副軸同心：Z2(${cfg.z4_2}齒) + Z3(${cfg.z4_3}齒)`, sx, sy + 135);
+  }
+}
+
+function getAng(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const x = (clientX - rect.left) * (canvas.width / rect.width);
+  const y = (clientY - rect.top) * (canvas.height / rect.height);
+  const cx = getMinutePivotX();
+  return Math.atan2(y - 240, x - cx);
+}
+
+canvas.addEventListener("pointerdown", e => { dragging = true; lastAng = getAng(e); draw(); });
+window.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const cur = getAng(e);
+  let diff = cur - lastAng;
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  minuteAngle += diff;
+  lastAng = cur;
+  draw();
+});
+window.addEventListener("pointerup", () => { if (dragging) { dragging = false; draw(); } });
+
+update();
+</script>
+</body>
+</html>
